@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useAppData, todayISO } from "@/lib/store";
 import { dayOf, monthForecast, useDays } from "@/lib/calc";
 import { InsightsCard } from "@/components/InsightsCard";
+import { XLinkCard } from "@/components/XLinkCard";
 import { KmCostCard } from "@/components/KmCostCard";
 import { FirstSteps } from "@/components/FirstSteps";
 import { lazy, Suspense } from "react";
@@ -165,6 +166,7 @@ function Dashboard() {
             <KmCostCard data={data} />
 
             <InsightsCard data={data} />
+            <XLinkCard />
           </>
         )}
         {/* Adding a record is the + in the bottom bar; the month totals live in the
