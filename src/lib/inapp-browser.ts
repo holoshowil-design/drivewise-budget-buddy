@@ -60,14 +60,17 @@ export function browserMode(): "inapp" | "needs-update" | "tab" {
   return isNativeApp() ? "needs-update" : "tab";
 }
 
-/** The options the plugin's openWebView takes: a toolbar with back, forward and reload. */
+/**
+ * The options the plugin's openWebView takes: a toolbar with back, forward and reload.
+ *
+ * enableReloadGesture (pull-to-refresh) was tried and dropped: it fired on an ordinary scroll
+ * back up the page, which blocked scrolling. The toolbar reload button is enough.
+ */
 export function webViewOptions(url: string) {
   return {
     url,
     toolbarType: "navigation",
     showReloadButton: true,
-    // Pull down to refresh: works even when the toolbar button seems to do nothing.
-    enableReloadGesture: true,
     visibleTitle: true,
     // Links that ask for a new window, and links to the X app, stay in this window.
     openBlankTargetInWebView: true,

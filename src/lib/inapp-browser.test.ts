@@ -47,10 +47,11 @@ describe("the in-app browser in the installed app", () => {
     expect(webViewOptions(X_URL)).toMatchObject({
       toolbarType: "navigation",
       showReloadButton: true,
-      enableReloadGesture: true,
       openBlankTargetInWebView: true,
       preventDeeplink: true,
     });
+    // pull-to-refresh fought with ordinary scrolling and was dropped
+    expect(webViewOptions(X_URL)).not.toHaveProperty("enableReloadGesture");
   });
 
   it("reports a failure instead of opening a tab when the plugin throws", async () => {
