@@ -7,13 +7,13 @@ const STEPS: Step[] = [
   {
     icon: Settings2,
     title: "יעד יומי ורכב",
-    hint: "כמה רוצים להרוויח ביום, וכמה הרכב צורך",
+    hint: "כמה תרצה להרוויח ביום, וכמה הרכב צורך",
     to: "/settings",
   },
   {
     icon: Navigation,
     title: "נסיעה ראשונה",
-    hint: "מחליקים למעלה, והק״מ והזמן נמדדים לבד",
+    hint: "לחיצה אחת, והק״מ והזמן נמדדים לבד",
     to: "/trip",
   },
   { icon: Plus, title: "הכנסה ראשונה", hint: "סכום אחד, שלוש שניות, וזהו", to: "/add" },
@@ -28,7 +28,7 @@ export function FirstSteps() {
     <section className="premium-panel space-y-3" aria-labelledby="first-steps-title">
       <div>
         <h2 id="first-steps-title" className="font-display text-lg font-bold">
-          ברוכים הבאים לדרייבר
+          ברוך הבא לדרייבר
         </h2>
         <p className="text-xs text-muted-foreground">
           שלושה צעדים קטנים, ואז הקפטן כבר סופר כל שקל.

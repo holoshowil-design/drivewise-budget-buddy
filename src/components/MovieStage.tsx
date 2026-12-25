@@ -170,6 +170,11 @@ export function MovieStage({
     };
     // an idle scene whose film is still on its way waits a few seconds for it before the drawn-pose scene stands in
     const playIdle = () => {
+      // Nothing plays by itself during a trip or while the app is hidden; look again later.
+      if (!motionAllowed()) {
+        idleTimer = window.setTimeout(playIdle, idleDelay(false));
+        return;
+      }
       const name = upcoming.shift()!;
       last = name;
       const drawn = FILMS[name];

@@ -60,7 +60,7 @@ export function BestHoursCard({ data }: { data: AppData }) {
             )}
 
             <div
-              className="grid gap-[2px] text-center text-[10px]"
+              className="grid gap-[2px] text-center text-[11px]"
               style={{ gridTemplateColumns: `1.6rem repeat(${BLOCKS.length}, minmax(0, 1fr))` }}
             >
               <span />
@@ -84,7 +84,7 @@ export function BestHoursCard({ data }: { data: AppData }) {
               ))}
             </div>
 
-            <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
               <span className="flex items-center gap-1" aria-hidden="true">
                 פחות
                 {STEPS.map((p) => (

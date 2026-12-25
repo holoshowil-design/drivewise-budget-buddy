@@ -42,13 +42,13 @@ function AppLoginPage() {
       const t = hash.get("t");
       const r = hash.get("r");
       if (!t || !r || !takeAppNonce(hash.get("n"))) {
-        setState({ kind: "error", message: "ההתחברות לא הושלמה. נסו שוב מדף החשבון." });
+        setState({ kind: "error", message: "ההתחברות לא הושלמה. נסה שוב מדף החשבון." });
         return;
       }
       const supabase = await getSupabase();
       const { error } = await supabase.auth.setSession({ access_token: t, refresh_token: r });
       if (error) {
-        setState({ kind: "error", message: "ההתחברות לא הושלמה. נסו שוב מדף החשבון." });
+        setState({ kind: "error", message: "ההתחברות לא הושלמה. נסה שוב מדף החשבון." });
         return;
       }
       toast.success("התחברת בהצלחה");
@@ -63,7 +63,7 @@ function AppLoginPage() {
         try {
           sessionStorage.setItem(TAB_NONCE_KEY, start);
         } catch {
-          setState({ kind: "error", message: "הדפדפן חוסם שמירה. נסו שוב." });
+          setState({ kind: "error", message: "הדפדפן חוסם שמירה. נסה שוב." });
           return;
         }
         const hint = params.get("h");
@@ -84,7 +84,7 @@ function AppLoginPage() {
         /* storage unavailable */
       }
       if (!nonce) {
-        setState({ kind: "error", message: "פתחו את ההתחברות מתוך האפליקציה." });
+        setState({ kind: "error", message: "פתח את ההתחברות מתוך האפליקציה." });
         return;
       }
       const supabase = await getSupabase();
@@ -93,7 +93,7 @@ function AppLoginPage() {
       if (!session) {
         setState({
           kind: "error",
-          message: "ההתחברות עם גוגל לא הושלמה. חזרו לאפליקציה ונסו שוב.",
+          message: "ההתחברות עם גוגל לא הושלמה. חזור לאפליקציה ונסה שוב.",
         });
         return;
       }

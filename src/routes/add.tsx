@@ -575,16 +575,6 @@ function FuelForm({ initialDate }: { initialDate?: string }) {
     <Card className="mt-4">
       <CardContent className="p-4 space-y-3">
         <LiveReaction kind="fuel" amount={amountNum} />
-        <Field label="תאריך">
-          <DateInput
-            value={form.date}
-            onChange={(date) => {
-              setForm({ ...form, date });
-              setErrors({});
-            }}
-            error={errors.date}
-          />
-        </Field>
         <Field label={label}>
           <NumberField
             id="fuel-amount"
@@ -609,6 +599,16 @@ function FuelForm({ initialDate }: { initialDate?: string }) {
             ≈ {units.toFixed(1)} {unitLabel} לפי {price} ₪ ל{unitLabel}
           </div>
         )}
+        <Field label="תאריך">
+          <DateInput
+            value={form.date}
+            onChange={(date) => {
+              setForm({ ...form, date });
+              setErrors({});
+            }}
+            error={errors.date}
+          />
+        </Field>
         <Field label="הערה (אופציונלי)">
           <Textarea
             value={form.note}

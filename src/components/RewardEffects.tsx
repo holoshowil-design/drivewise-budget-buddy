@@ -167,18 +167,14 @@ export function RewardEffects() {
     };
 
     const onReward = (event: Event) => {
-      const {
-        kind,
-        x: requestedX,
-        y: requestedY,
-        amount,
-        currency,
-      } = (event as CustomEvent<RewardDetail>).detail;
+      const detail = (event as CustomEvent<RewardDetail>).detail;
+      const { kind, x: requestedX, y: requestedY } = detail;
       const ceremony = kind === "goal" || kind === "streak";
       const x = ceremony ? window.innerWidth / 2 : (requestedX ?? window.innerWidth / 2);
       const y = ceremony ? window.innerHeight / 2 : (requestedY ?? window.innerHeight * 0.38);
       if (flashTimer.current) clearTimeout(flashTimer.current);
-      setFlash({ kind, x, y, amount, currency, id: Date.now() });
+      // The whole detail: its own title and message, and the length of a streak.
+      setFlash({ ...detail, x, y, id: Date.now() });
       flashTimer.current = setTimeout(
         () => setFlash(null),
         ceremony ? 5200 : kind === "corrective" ? 3600 : 2600,

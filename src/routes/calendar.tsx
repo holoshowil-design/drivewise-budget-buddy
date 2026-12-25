@@ -94,7 +94,12 @@ function CalendarPage() {
         scene={{
           mood: monthNet >= 0 ? "smirk" : "grumble",
           prop: "stamp",
-          line: monthNet >= 0 ? "כל יום יעד מקבל חותמת!" : "החודש עוד ניתן להציל",
+          line:
+            monthNet >= 0
+              ? "כל יום יעד מקבל חותמת!"
+              : to < todayIso
+                ? "חודש קשה. לומדים וממשיכים"
+                : "החודש עוד ניתן להציל",
           backdrop: "promenade",
         }}
       />
@@ -225,7 +230,11 @@ function CalendarPage() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="font-medium">
-                          {t.kind === "between" ? "בין נסיעות" : "נסיעת GPS"}
+                          {t.kind === "between"
+                            ? "בין נסיעות"
+                            : t.kind === "private"
+                              ? "נסיעה פרטית"
+                              : "נסיעת GPS"}
                         </div>
                         <div className="num text-xs text-muted-foreground">
                           {t.time ?? ""} · {t.km.toFixed(1)} ק״מ · {fmtDurationWords(t.seconds)}

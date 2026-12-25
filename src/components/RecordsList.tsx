@@ -194,12 +194,12 @@ export function RecordsList({ incomes, expenses }: { incomes: Income[]; expenses
                           <div className="flex items-center gap-1.5">
                             <span className="text-sm font-medium">{title}</span>
                             {km > 0 && (
-                              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                                 {km.toLocaleString("he-IL", { maximumFractionDigits: 1 })} ק״מ
                               </span>
                             )}
                             {trip && trip.seconds > 0 && (
-                              <span className="num rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                              <span className="num rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                                 {Math.max(1, Math.round(trip.seconds / 60))} דק׳
                               </span>
                             )}

@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { buildReportCsv } from "@/lib/csv";
 import { exportCsv, exportFile } from "@/lib/export-file";
-import { buildReportHtml, type ReportInput } from "@/lib/report-doc";
+import { buildReportHtml, reportFileName, type ReportInput } from "@/lib/report-doc";
 import type { AppData } from "@/lib/store";
 
 type Props = {
@@ -23,7 +23,7 @@ type Props = {
 /** Export on the Reports page: a designed PDF report, or the raw CSV for a spreadsheet. */
 export function ReportExportMenu({ data, from, to, report }: Props) {
   const [busy, setBusy] = useState(false);
-  const name = `driver-report-${from}-to-${to}`;
+  const name = reportFileName(from, to, report);
 
   const pdf = async () => {
     setBusy(true);

@@ -62,7 +62,7 @@ export function AccountBadge() {
           {email}
         </span>
         <span
-          className={`flex items-center gap-1 text-[10px] ${sync.status === "synced" ? "text-primary" : "text-muted-foreground"}`}
+          className={`flex items-center gap-1 text-[11px] ${sync.status === "synced" ? "text-primary" : "text-muted-foreground"}`}
         >
           {sync.status === "synced" ? (
             <CloudCheck className="h-3 w-3" />

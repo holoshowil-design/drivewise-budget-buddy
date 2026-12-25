@@ -73,12 +73,12 @@ export const TripHistory = memo(function TripHistory({
                       >
                         <div className="num text-sm font-semibold">
                           {isBetween(t) && (
-                            <span className="me-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            <span className="me-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                               בין נסיעות
                             </span>
                           )}
                           {isPrivate(t) && (
-                            <span className="me-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            <span className="me-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                               פרטית
                             </span>
                           )}

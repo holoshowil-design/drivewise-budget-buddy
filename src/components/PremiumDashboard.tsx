@@ -92,11 +92,11 @@ export function DailyProfitGauge({
 
       <div className="relative z-10 mt-3 grid grid-cols-2 divide-x divide-x-reverse divide-hud-border rounded-xl border border-hud-border bg-hud-surface/60 py-2.5 text-center backdrop-blur-md">
         <div>
-          <span className="block text-[10px] text-hud-muted">רווחיות</span>
+          <span className="block text-[11px] text-hud-muted">רווחיות</span>
           <strong className="num text-sm text-hud-foreground">{profitability}%</strong>
         </div>
         <div>
-          <span className="block text-[10px] text-hud-muted">רווח לשעה</span>
+          <span className="block text-[11px] text-hud-muted">רווח לשעה</span>
           <strong className="num text-sm text-hud-foreground">
             {hourly > 0 ? fmt(hourly, currency) : "—"}
           </strong>
@@ -112,7 +112,7 @@ export function DriveModeAction({ active }: { active: boolean }) {
   if (!active)
     return (
       <SwipeToConfirm
-        label="החליקו להתחלת נסיעה"
+        label="החלק להתחלת נסיעה"
         icon={<Navigation className="h-6 w-6" />}
         onConfirm={() =>
           void navigate({ to: "/trip", search: { action: "start_trip", mode: "drive" } as never })
@@ -133,7 +133,7 @@ export function DriveModeAction({ active }: { active: boolean }) {
             <strong className="font-display block text-sm">
               {active ? "חזרה למצב נהיגה" : "הפעל מצב נהיגה"}
             </strong>
-            <span className="block text-[10px] font-normal opacity-80">
+            <span className="block text-[11px] font-normal opacity-80">
               מסך כהה, נתונים גדולים ומסך שנשאר פעיל
             </span>
           </span>
@@ -383,7 +383,9 @@ export function PremiumStats({
         <div key={label} className="premium-stat group" data-fill={fill}>
           <div className="flex items-center justify-between gap-2">
             <Icon className={`h-4 w-4 ${tone}`} />
-            <span className="truncate text-[9px] font-semibold text-muted-foreground">{badge}</span>
+            <span className="truncate text-[11px] font-semibold text-muted-foreground">
+              {badge}
+            </span>
           </div>
           <CountUp
             value={value}
@@ -486,7 +488,7 @@ export function InteractiveWeeklyEarnings({ data }: { data: AppData }) {
                 </span>
               </span>
               <span
-                className={`text-[10px] font-bold ${active ? "text-primary" : "text-muted-foreground"}`}
+                className={`text-[11px] font-bold ${active ? "text-primary" : "text-muted-foreground"}`}
               >
                 {item.label}
               </span>
@@ -496,17 +498,17 @@ export function InteractiveWeeklyEarnings({ data }: { data: AppData }) {
       </div>
       <div key={current.date} className="weekly-detail animate-fade-in">
         <div>
-          <span className="text-[10px] text-muted-foreground">נטו</span>
+          <span className="text-[11px] text-muted-foreground">נטו</span>
           <strong className="num block text-sm">{fmt(current.net, c)}</strong>
         </div>
         <div>
-          <span className="text-[10px] text-muted-foreground">נסיעות / רשומות</span>
+          <span className="text-[11px] text-muted-foreground">נסיעות / רשומות</span>
           <strong className="num block text-sm">
             {current.trips} / {current.records}
           </strong>
         </div>
         <div>
-          <span className="text-[10px] text-muted-foreground">רווח לק״מ</span>
+          <span className="text-[11px] text-muted-foreground">רווח לק״מ</span>
           <strong className="num block text-sm">
             {current.km > 0 ? fmtPrecise(current.net / current.km, c) : "—"}
           </strong>

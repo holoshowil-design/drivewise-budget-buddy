@@ -61,16 +61,16 @@ export async function installUpdate(): Promise<boolean> {
   try {
     const r = (await cap.nativePromise!("AppUpdate", "install")) as { status: string };
     if (r.status === "needs-permission") {
-      toast.message("אשרו ל״דרייבר״ להתקין אפליקציות וחזרו. ההתקנה תמשיך לבד.");
+      toast.message("אשר ל״דרייבר״ להתקין אפליקציות וחזור. ההתקנה תמשיך לבד.");
     } else if (r.status === "up-to-date") {
       toast.success("יש לך את הגרסה האחרונה");
       return false;
     } else {
-      toast.message("לחצו ״עדכן״ במסך שנפתח. הנתונים נשמרים.");
+      toast.message("לחץ ״עדכן״ במסך שנפתח. הנתונים נשמרים.");
     }
     return true;
   } catch {
-    toast.error("ההורדה נכשלה. נסו שוב בעוד רגע.");
+    toast.error("ההורדה נכשלה. נסה שוב בעוד רגע.");
     return false;
   }
 }

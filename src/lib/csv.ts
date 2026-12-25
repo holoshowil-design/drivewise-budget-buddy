@@ -18,6 +18,9 @@ export function csvCell(v: string | number | null | undefined): string {
 
 const row = (cells: (string | number | null | undefined)[]) => cells.map(csvCell).join(",");
 const money = (n: number) => n.toFixed(2);
+/** Oldest first, whatever order the records were saved or synced in. */
+export const byDate = <T extends { date: string; time?: string }>(list: T[]): T[] =>
+  [...list].sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`));
 
 function fuelFor(km: number, date: string, time: string | undefined, data: AppData) {
   if (km <= 0) return 0;
@@ -50,7 +53,7 @@ export function buildReportCsv(
       "הערה",
     ]),
   ];
-  for (const i of r.incomes) {
+  for (const i of byDate(r.incomes)) {
     const km = i.tripId ? 0 : i.km || 0; // linked incomes: the km are on the trip row
     lines.push(
       row([
@@ -64,13 +67,13 @@ export function buildReportCsv(
         money(netFromIncome(i)),
         km,
         "",
-        i.hours || 0,
+        Math.round((i.hours || 0) * 100) / 100,
         money(fuelFor(km, i.date, i.time, data)),
         i.note,
       ]),
     );
   }
-  for (const e of r.expenses) {
+  for (const e of byDate(r.expenses)) {
     lines.push(
       row([
         "הוצאה",
@@ -89,7 +92,7 @@ export function buildReportCsv(
       ]),
     );
   }
-  for (const t of r.trips) {
+  for (const t of byDate(r.trips)) {
     lines.push(
       row([
         t.kind === "between" ? "בין נסיעות" : isPrivateTrip(t) ? "נסיעה פרטית" : "נסיעה",

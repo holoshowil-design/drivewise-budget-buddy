@@ -14,9 +14,10 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { BottomNav } from "@/components/BottomNav";
 import { DriveDetector } from "@/components/DriveDetector";
+import { ForgottenTripBar } from "@/components/ForgottenTripBar";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { OfflineChip } from "@/components/OfflineChip";
-import { registerOfflineWorker } from "@/lib/offline";
+import { registerOfflineWorker, reloadOnMissingPart } from "@/lib/offline";
 import { TripWatcher } from "@/components/TripWatcher";
 import { RewardEffects } from "@/components/RewardEffects";
 import { SoundDirector } from "@/components/SoundDirector";
@@ -171,14 +172,16 @@ function RootComponent() {
   useCloudSync();
   useAppLoginReturn();
   useEffect(registerOfflineWorker, []);
+  useEffect(reloadOnMissingPart, []);
 
   return (
     <>
-      <div className="relative min-h-screen text-foreground pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
+      <main className="relative min-h-screen text-foreground pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
         <Outlet />
-      </div>
+      </main>
       <TripWatcher />
       <DriveDetector />
+      <ForgottenTripBar />
       <UpdateBanner />
       <OfflineChip />
       <InkWorld />

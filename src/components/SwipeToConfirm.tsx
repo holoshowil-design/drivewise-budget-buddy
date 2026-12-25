@@ -38,7 +38,7 @@ type Drag = {
  */
 export function SwipeToConfirm({
   label,
-  hint = "החליקו עד הסוף",
+  hint = "החלק עד הסוף",
   icon,
   onConfirm,
   className,

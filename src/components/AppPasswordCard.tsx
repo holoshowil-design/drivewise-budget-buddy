@@ -8,8 +8,7 @@ import { authErrorMessage } from "@/lib/auth-messages";
 
 /**
  * Sets (or changes) a password for the signed-in account, so it can sign in
- * with email + password in the installed app — Google sign-in does not work
- * inside the app, and this needs no email at all.
+ * with email + password as well as with Google. Needs no email at all.
  */
 export function AppPasswordCard({ email }: { email: string }) {
   const [password, setPassword] = useState("");
@@ -52,8 +51,8 @@ export function AppPasswordCard({ email }: { email: string }) {
       ) : (
         <>
           <p className="text-xs text-muted-foreground">
-            באפליקציה המותקנת אין התחברות עם Google. הגדר כאן סיסמה, ושם התחבר עם המייל הזה והסיסמה.
-            לא צריך מייל אישור.
+            דרך כניסה נוספת, למקרה שההתחברות עם Google לא עובדת: הגדר כאן סיסמה, והתחבר באפליקציה עם
+            המייל הזה והסיסמה. לא צריך מייל אישור.
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="app-password" className="text-xs text-muted-foreground">
