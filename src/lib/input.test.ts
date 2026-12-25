@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseNumber, sanitizeNumberInput } from "@/lib/number";
 import { validateIncome } from "@/lib/validate";
-import { classifyStep, looksForgotten, movementThresholdKm } from "@/lib/gps";
+import { classifyStep, looksForgotten, movementThresholdKm, needsEnding } from "@/lib/gps";
 
 describe("typing numbers", () => {
   it("accepts a decimal point and a decimal comma", () => {
@@ -82,5 +82,29 @@ describe("GPS movement", () => {
         now,
       ),
     ).toBe(false);
+  });
+});
+
+describe("needsEnding", () => {
+  const now = 1_700_000_000_000;
+  const trip = {
+    startedAt: now - 5 * 3600_000,
+    date: "2026-12-25",
+    time: "08:00",
+    km: 12,
+    lastMoveAt: now - 2 * 3600_000,
+  };
+  it("reminds about a work trip that has not moved for long", () => {
+    expect(needsEnding(trip, now)).toBe(true);
+    expect(needsEnding({ ...trip, lastMoveAt: now - 60_000 }, now)).toBe(false);
+  });
+  it("stays quiet for side drives, a declared stop, the open end form and a detected drive", () => {
+    expect(needsEnding(null, now)).toBe(false);
+    expect(needsEnding({ ...trip, kind: "between" }, now)).toBe(false);
+    expect(needsEnding({ ...trip, kind: "private" }, now)).toBe(false);
+    expect(needsEnding({ ...trip, auto: true }, now)).toBe(false);
+    expect(needsEnding({ ...trip, pausedAt: now }, now)).toBe(false);
+    const stop = { reason: "food" as const, at: now - 2 * 3600_000, km: 12 };
+    expect(needsEnding({ ...trip, stop }, now)).toBe(false);
   });
 });

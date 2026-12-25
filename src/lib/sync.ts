@@ -14,6 +14,11 @@ export type LocalIO = {
   load(): AppData;
   /** Persist data that came from the cloud (must not trigger another push). */
   save(data: AppData): void;
+  /**
+   * Makes the local copy this account's before it is synced. False means it could not
+   * (the phone holds another account's data and has no room to put it aside): no sync.
+   */
+  open?(userId: string): boolean;
 };
 
 const MAX_ROUNDS = 4;
@@ -61,6 +66,7 @@ export function createSyncEngine(backend: SyncBackend, io: LocalIO) {
   };
 
   async function run(uid: string): Promise<SyncStatus> {
+    if (io.open && !io.open(uid)) return fail();
     setState({ ...state, status: "syncing" });
     for (let round = 0; round < MAX_ROUNDS; round++) {
       dirty = false;
@@ -112,6 +118,8 @@ export function createSyncEngine(backend: SyncBackend, io: LocalIO) {
     const uid = userId;
     running = run(uid).finally(() => {
       running = null;
+      // The account changed while the old one was still syncing: now sync the new one.
+      if (userId && userId !== uid) void syncNow();
     });
     return running;
   }
@@ -133,6 +141,9 @@ export function createSyncEngine(backend: SyncBackend, io: LocalIO) {
         setState({ status: "off" });
         return;
       }
+      // Right away, also when the previous account's sync is still finishing: from here on
+      // new records belong to this account.
+      io.open?.(id);
       void syncNow();
     },
     syncNow,

@@ -3,6 +3,8 @@ import { PAGE_HEIGHT, PAGE_WIDTH } from "@/lib/report-doc";
 /** Blank space kept at the top and bottom of every PDF page, in CSS px. */
 const MARGIN = 26;
 const PAPER = "#f3ead3";
+/** The tallest piece drawn at once, in CSS px: phones refuse a canvas much taller than this. */
+const MAX_DRAW = 5000;
 
 /**
  * Renders the report page in a hidden frame and turns it into an A4 PDF. The
@@ -36,14 +38,16 @@ export async function renderReportPdf(html: string): Promise<Blob> {
     const height = body.scrollHeight;
     frame.style.height = `${height}px`;
     const scale = 2;
-    const canvas = await html2canvas(body, {
-      scale,
-      backgroundColor: PAPER,
-      width: PAGE_WIDTH,
-      height,
-      windowWidth: PAGE_WIDTH,
-      windowHeight: height,
-    });
+    const draw = (from: number, to: number) =>
+      html2canvas(body, {
+        scale,
+        backgroundColor: PAPER,
+        y: from,
+        width: PAGE_WIDTH,
+        height: Math.ceil(to - from),
+        windowWidth: PAGE_WIDTH,
+        windowHeight: height,
+      });
 
     const box = (el: Element) => {
       const r = el.getBoundingClientRect();
@@ -63,36 +67,57 @@ export async function renderReportPdf(html: string): Promise<Blob> {
       format: [PAGE_WIDTH, PAGE_HEIGHT],
       hotfixes: ["px_scaling"],
     });
-    cuts.forEach(([from, to], n) => {
-      if (n > 0) pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-      pdf.setFillColor(PAPER);
-      pdf.rect(0, 0, PAGE_WIDTH, PAGE_HEIGHT, "F");
-      const slice = document.createElement("canvas");
-      slice.width = canvas.width;
-      slice.height = Math.ceil((to - from) * scale);
-      slice
-        .getContext("2d")!
-        .drawImage(
-          canvas,
-          0,
-          from * scale,
-          canvas.width,
-          slice.height,
-          0,
-          0,
-          canvas.width,
-          slice.height,
-        );
-      const jpeg = slice.toDataURL("image/jpeg", 0.85);
-      pdf.addImage(jpeg, "JPEG", 0, MARGIN, PAGE_WIDTH, to - from);
-      pdf.setFontSize(9);
-      pdf.setTextColor("#5c5249");
-      pdf.text(`${n + 1} / ${cuts.length}`, PAGE_WIDTH / 2, PAGE_HEIGHT - 10, { align: "center" });
-    });
+    let n = 0;
+    for (const part of drawParts(cuts, MAX_DRAW)) {
+      const top = part[0][0];
+      const canvas = await draw(top, part[part.length - 1][1]);
+      for (const [from, to] of part) {
+        if (n > 0) pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+        pdf.setFillColor(PAPER);
+        pdf.rect(0, 0, PAGE_WIDTH, PAGE_HEIGHT, "F");
+        const slice = document.createElement("canvas");
+        slice.width = canvas.width;
+        slice.height = Math.ceil((to - from) * scale);
+        slice
+          .getContext("2d")!
+          .drawImage(
+            canvas,
+            0,
+            (from - top) * scale,
+            canvas.width,
+            slice.height,
+            0,
+            0,
+            canvas.width,
+            slice.height,
+          );
+        const jpeg = slice.toDataURL("image/jpeg", 0.85);
+        pdf.addImage(jpeg, "JPEG", 0, MARGIN, PAGE_WIDTH, to - from);
+        pdf.setFontSize(9);
+        pdf.setTextColor("#5c5249");
+        pdf.text(`${n + 1} / ${cuts.length}`, PAGE_WIDTH / 2, PAGE_HEIGHT - 10, {
+          align: "center",
+        });
+        n += 1;
+      }
+      // Give the memory back before the next part is drawn.
+      canvas.width = canvas.height = 0;
+    }
     return pdf.output("blob");
   } finally {
     frame.remove();
   }
+}
+
+/** Groups following pages into parts of at most `max` px, each drawn in one go. */
+export function drawParts(pages: [number, number][], max: number): [number, number][][] {
+  const parts: [number, number][][] = [];
+  for (const page of pages) {
+    const part = parts[parts.length - 1];
+    if (part && page[1] - part[0][0] <= max) part.push(page);
+    else parts.push([page]);
+  }
+  return parts;
 }
 
 /**
@@ -113,14 +138,14 @@ export function pageCuts(
       pages.push([start, total]);
       break;
     }
-    // A cut at y is safe when no block spans across it.
-    let cut = limit;
-    for (let y = Math.floor(limit); y > start + room / 3; y--) {
-      if (!blocks.some((b) => b.top < y && b.bottom > y)) {
-        cut = y;
-        break;
-      }
-    }
+    // A cut at y is safe when no block spans across it. Rows touch each other at fractions of
+    // a pixel, so the edges of the blocks are the places to try, not whole pixels.
+    const safe = (y: number) => !blocks.some((b) => b.top < y - 0.5 && b.bottom > y + 0.5);
+    const cut =
+      [limit, ...blocks.flatMap((b) => [b.top, b.bottom])]
+        .filter((y) => y <= limit && y > start + room / 3)
+        .sort((a, b) => b - a)
+        .find(safe) ?? limit;
     pages.push([start, cut]);
     start = cut;
   }

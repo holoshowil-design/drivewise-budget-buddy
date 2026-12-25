@@ -34,7 +34,7 @@ export function AppUpdateCard() {
     const r = await checkForUpdate();
     setBusy(null);
     if (!r) {
-      toast.error("לא הצלחתי לבדוק עדכון. בדקו שיש אינטרנט ונסו שוב.");
+      toast.error("לא הצלחתי לבדוק עדכון. בדוק שיש אינטרנט ונסה שוב.");
       return;
     }
     setVersion(r.versionName);

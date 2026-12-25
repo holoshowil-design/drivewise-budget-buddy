@@ -1,3 +1,5 @@
+import type { ActiveTrip } from "@/lib/active-trip";
+
 /** GPS rules for the live trip tracker, kept pure so they can be tested. */
 
 /** Fixes less accurate than this (meters) are ignored. */
@@ -51,4 +53,15 @@ export function looksForgotten(
 ) {
   if (now < (trip.forgotSnoozeUntil ?? 0)) return false;
   return now - (trip.lastMoveAt ?? trip.startedAt) >= FORGOT_AFTER_MS;
+}
+
+/** A declared stop (food, prayer...) silences the "forgot to end?" question this long. */
+export const STOP_QUIET_MS = 3 * 60 * 60 * 1000;
+
+/** A work trip the driver should be reminded to end, on any screen of the app. */
+export function needsEnding(trip: ActiveTrip | null, now: number): boolean {
+  if (!trip || trip.pausedAt || trip.kind === "between" || trip.kind === "private") return false;
+  if (trip.auto === true) return false; // a detected drive has its own question
+  if (trip.stop && now - trip.stop.at < STOP_QUIET_MS) return false;
+  return looksForgotten(trip, now);
 }

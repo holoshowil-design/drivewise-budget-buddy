@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { CloudCheck } from "lucide-react";
+import { dataOwner } from "@/lib/account-data";
 import { loadLastAccount, type LastAccount } from "@/lib/last-account";
 import { authErrorMessage } from "@/lib/auth-messages";
 import { isNativeApp } from "@/lib/location";
@@ -40,8 +41,11 @@ function AuthPage() {
   const [newPassword, setNewPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<LastAccount | null>(null);
+  /** The phone's data already belongs to an account. */
+  const [owned, setOwned] = useState(false);
 
   useEffect(() => {
+    setOwned(dataOwner() !== null);
     const l = loadLastAccount();
     setLast(l);
     if (l?.email && l.provider !== "google") setEmail(l.email);
@@ -183,8 +187,10 @@ function AuthPage() {
         <Card>
           <CardContent className="p-4 space-y-3">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CloudCheck className="h-4 w-4 text-primary" />
-              אחרי התחברות כל הנתונים שכבר הזנת בטלפון הזה יעלו אוטומטית לענן.
+              <CloudCheck className="h-4 w-4 shrink-0 text-primary" />
+              {owned
+                ? "הנתונים בטלפון הזה שייכים לחשבון שהיה מחובר כאן. חשבון אחר ייפתח בנפרד, והם יחזרו כשתתחבר לחשבון הקודם."
+                : "אחרי התחברות כל הנתונים שכבר הזנת בטלפון הזה יעלו אוטומטית לענן."}
             </div>
 
             {last && (

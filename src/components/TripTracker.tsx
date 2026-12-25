@@ -52,7 +52,7 @@ import { celebrate, crossedDailyGoal } from "@/lib/rewards";
 import { hushSound, playSound } from "@/lib/sound";
 import { calculateWorkStreak, tripMotivation } from "@/lib/motivation";
 import { dayOf, daysOf } from "@/lib/calc";
-import { looksForgotten } from "@/lib/gps";
+import { looksForgotten, STOP_QUIET_MS } from "@/lib/gps";
 import { hasBackgroundTracking } from "@/lib/location";
 import { GPS_ERROR_EVENT, readGpsError } from "@/lib/trip-gps";
 import { finishPath } from "@/lib/trip-path";
@@ -79,8 +79,6 @@ import { EngineChip } from "@/components/EngineChip";
 const WAIT_ASK_MS = 4 * 60 * 1000;
 const WAIT_SNOOZE_MS = 15 * 60 * 1000;
 const FORGOT_SNOOZE_MS = 30 * 60 * 1000;
-/** A declared stop (food, prayer...) silences the "forgot to end?" question this long. */
-const STOP_QUIET_MS = 3 * 60 * 60 * 1000;
 
 const hhmm = (ms: number) =>
   new Date(ms).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -824,7 +822,7 @@ export function TripTracker({
               <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wide text-success">
                 <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-success" /> נסיעה פעילה
                 {active.auto !== undefined && (
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium normal-case text-muted-foreground">
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium normal-case text-muted-foreground">
                     התחילה לבד
                   </span>
                 )}

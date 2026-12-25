@@ -1,3 +1,4 @@
+import { byDate } from "@/lib/csv";
 import type { DayCalc, Totals } from "@/lib/calc";
 import { categoryLabel, netFromIncome, type Expense, type Income, type Trip } from "@/lib/store";
 
@@ -19,6 +20,27 @@ export type ReportInput = {
   art?: string;
   now?: Date;
 };
+
+/**
+ * The exported file's name. "All records" has no real first and last day of its own,
+ * so the dates come from the records.
+ */
+export function reportFileName(
+  from: string,
+  to: string,
+  records: Pick<ReportInput, "incomes" | "expenses" | "trips">,
+): string {
+  const dates = [...records.incomes, ...records.expenses, ...records.trips]
+    .map((x) => x.date)
+    .sort();
+  const all = from.startsWith("0000");
+  const first = all ? (dates[0] ?? "all") : from;
+  const last = all ? (dates[dates.length - 1] ?? "all") : to;
+  return first === last ? `driver-report-${first}` : `driver-report-${first}-to-${last}`;
+}
+
+/** Above this many rides the report sums up by month; the single rides are in the CSV. */
+const LONG_REPORT_ROWS = 400;
 
 const esc = (s: unknown) =>
   String(s ?? "").replace(
@@ -45,6 +67,7 @@ export function buildReportHtml(r: ReportInput): string {
     return `<bdi>${n < 0 ? "-" : ""}${v} ${esc(c)}</bdi>`;
   };
   const t = r.totals;
+  const tips = r.incomes.reduce((sum, i) => sum + (i.tip || 0), 0);
   const perKm = t.km > 0 ? t.net / t.km : null;
   const perHour = t.hours > 0 ? t.net / t.hours : null;
   const margin = t.incomeNet > 0 ? Math.round((t.net / t.incomeNet) * 100) : null;
@@ -81,8 +104,24 @@ export function buildReportHtml(r: ReportInput): string {
   const cats = [...byCategory.entries()].sort((a, b) => b[1] - a[1]);
   const catMax = Math.max(1, ...cats.map(([, v]) => v));
 
-  const workTrips = r.trips.filter((x) => !x.kind || x.kind === "work");
+  const workTrips = byDate(r.trips.filter((x) => !x.kind || x.kind === "work"));
   const activeDays = r.days.filter((d) => d.incomes.length || d.expenses.length || d.km > 0);
+
+  const long = r.incomes.length + workTrips.length > LONG_REPORT_ROWS;
+  const byMonth = new Map<
+    string,
+    { net: number; costs: number; km: number; hours: number; income: number }
+  >();
+  for (const d of activeDays) {
+    const key = d.date.slice(0, 7);
+    const m = byMonth.get(key) ?? { net: 0, costs: 0, km: 0, hours: 0, income: 0 };
+    m.net += d.net;
+    m.costs += d.costs;
+    m.km += d.km;
+    m.hours += d.hours;
+    m.income += d.incomeNet;
+    byMonth.set(key, m);
+  }
 
   /** `numeric` lists the columns that hold numbers (aligned left, left to right). */
   const table = (head: string[], rows: string[][], numeric: number[] = []) => {
@@ -161,7 +200,7 @@ ${section(
     [1, 2, 3, 4],
   ) +
     (byPlatform.size
-      ? `<table class="k" style="margin-top:8px"><tbody><tr class="total"><td>סה"כ ברוטו ${money(t.gross)}</td><td>עמלות ${money(t.commission)}</td><td>נטו ${money(t.incomeNet)}</td></tr></tbody></table>`
+      ? `<table class="k" style="margin-top:8px"><tbody><tr class="total"><td>סה"כ ברוטו ${money(t.gross)}</td><td>עמלות ${money(t.commission)}</td>${tips > 0 ? `<td>טיפים ${money(tips)}</td>` : ""}<td>נטו ${money(t.incomeNet)}</td></tr></tbody></table>`
       : ""),
 )}
 ${section(
@@ -175,6 +214,30 @@ ${section(
         .join("")
     : `<p class="empty k">אין הוצאות בתקופה הזו.</p>`,
 )}
+${
+  long
+    ? section(
+        "פירוט לפי חודשים",
+        table(
+          ["חודש", "הכנסה נטו", "הוצאות", "רווח", 'ק"מ', "שעות"],
+          [...byMonth.entries()]
+            .sort((a, b) => a[0].localeCompare(b[0]))
+            .map(([key, m]) => [
+              new Date(`${key}-15T12:00:00`).toLocaleDateString("he-IL", {
+                month: "long",
+                year: "numeric",
+              }),
+              money(m.income),
+              money(m.costs),
+              `<b class="${m.net < 0 ? "neg" : "pos"}">${money(m.net)}</b>`,
+              num(m.km, 1),
+              num(m.hours, 1),
+            ]),
+          [1, 2, 3, 4, 5],
+        ),
+      )
+    : ""
+}
 ${section(
   "פירוט לפי ימים",
   table(
@@ -190,26 +253,30 @@ ${section(
     [1, 2, 3, 4, 5],
   ),
 )}
-${section(
-  "הכנסות",
-  table(
-    ["תאריך", "פלטפורמה", "ברוטו", "עמלה", "נטו", "הערה"],
-    r.incomes.map((i) => [
-      `${shortDate(i.date)}${i.time ? ` <span class="note">${esc(i.time)}</span>` : ""}`,
-      esc(i.platform),
-      money(i.amount),
-      `${num(i.commissionPct)}%`,
-      money(netFromIncome(i)),
-      `<span class="note">${esc(i.note)}</span>`,
-    ]),
-    [2, 3, 4],
-  ),
-)}
+${
+  long
+    ? `<p class="note k" style="margin-top:22px">בתקופה ארוכה הדוח לא מפרט כל נסיעה וכל הכנסה. הפירוט המלא נמצא בייצוא "קובץ לגיליון".</p>`
+    : section(
+        "הכנסות",
+        table(
+          ["תאריך", "פלטפורמה", "ברוטו", "עמלה", "נטו", "הערה"],
+          byDate(r.incomes).map((i) => [
+            `${shortDate(i.date)}${i.time ? ` <span class="note">${esc(i.time)}</span>` : ""}`,
+            esc(i.platform),
+            money(i.amount),
+            `${num(i.commissionPct)}%`,
+            money(netFromIncome(i)),
+            `<span class="note">${esc(i.note)}</span>`,
+          ]),
+          [2, 3, 4],
+        ),
+      )
+}
 ${section(
   "הוצאות",
   table(
     ["תאריך", "קטגוריה", "סכום", "הערה"],
-    r.expenses.map((e) => [
+    byDate(r.expenses).map((e) => [
       shortDate(e.date),
       esc(categoryLabel(e.category)),
       money(e.amount),
@@ -218,19 +285,23 @@ ${section(
     [2],
   ),
 )}
-${section(
-  "נסיעות GPS",
-  table(
-    ["תאריך", "שעה", 'ק"מ', "משך"],
-    workTrips.map((x) => [
-      shortDate(x.date),
-      esc(x.time ?? ""),
-      num(x.km, 1),
-      `${Math.round(x.seconds / 60)} דק׳`,
-    ]),
-    [2],
-  ),
-)}
+${
+  long
+    ? ""
+    : section(
+        "נסיעות GPS",
+        table(
+          ["תאריך", "שעה", 'ק"מ', "משך"],
+          workTrips.map((x) => [
+            shortDate(x.date),
+            esc(x.time ?? ""),
+            num(x.km, 1),
+            `${Math.round(x.seconds / 60)} דק׳`,
+          ]),
+          [2],
+        ),
+      )
+}
 <footer class="k">הופק באפליקציית דרייבר · הדלק מחושב לפי הק"מ שנסעת ומחיר הדלק באותו יום</footer>
 </body></html>`;
 }
