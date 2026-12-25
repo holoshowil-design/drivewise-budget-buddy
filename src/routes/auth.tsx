@@ -217,20 +217,30 @@ function AuthPage() {
             <div className="text-center text-xs text-muted-foreground">או</div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">אימייל</Label>
+              <Label htmlFor="auth-email" className="text-xs text-muted-foreground">
+                אימייל
+              </Label>
               <Input
+                id="auth-email"
                 type="email"
+                autoComplete="email"
                 dir="ltr"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
             <div className="space-y-1.5">
-              {mode !== "reset" && <Label className="text-xs text-muted-foreground">סיסמה</Label>}
+              {mode !== "reset" && (
+                <Label htmlFor="auth-password" className="text-xs text-muted-foreground">
+                  סיסמה
+                </Label>
+              )}
               {mode !== "reset" && (
                 <Input
+                  id="auth-password"
                   type="password"
                   dir="ltr"
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
@@ -244,14 +254,14 @@ function AuthPage() {
               {mode === "signin" ? "התחבר" : mode === "signup" ? "הרשמה" : "שלח קישור לסיסמה חדשה"}
             </Button>
             <button
-              className="w-full text-xs text-muted-foreground underline"
+              className="min-h-10 w-full text-xs text-muted-foreground underline"
               onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
             >
               {mode === "signin" ? "אין לי חשבון — הרשמה" : "יש לי חשבון — התחברות"}
             </button>
             {mode === "signin" && (
               <button
-                className="w-full text-xs text-muted-foreground underline"
+                className="min-h-10 w-full text-xs text-muted-foreground underline"
                 onClick={() => setMode("reset")}
               >
                 שכחתי סיסמה

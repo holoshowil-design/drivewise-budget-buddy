@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useAppData, todayISO } from "@/lib/store";
 import { dayOf, monthForecast, useDays } from "@/lib/calc";
+import { dailyBreakEven } from "@/lib/motivation";
 import { InsightsCard } from "@/components/InsightsCard";
 import { KmCostCard } from "@/components/KmCostCard";
 import { FirstSteps } from "@/components/FirstSteps";
@@ -82,10 +83,7 @@ function Dashboard() {
   const goalPct =
     settings.dailyGoal > 0 ? Math.min(100, Math.round((netToday / settings.dailyGoal) * 100)) : 0;
 
-  // breakeven daily = (fixed monthly / workdays) + today's variable expenses
-  const breakeven = Math.round(
-    settings.fixedMonthlyExpenses / Math.max(1, settings.workDaysPerMonth) + expenseToday,
-  );
+  const breakeven = dailyBreakEven(settings);
 
   const now = new Date();
   // Nothing recorded yet: show the first steps instead of empty charts.

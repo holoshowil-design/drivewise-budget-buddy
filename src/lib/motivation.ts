@@ -3,10 +3,10 @@ import {
   netFromIncome,
   netProfit,
   todayISO,
-  totalCosts,
   type AppData,
   type Expense,
   type Income,
+  type Settings,
   type Trip,
 } from "@/lib/store";
 
@@ -28,8 +28,6 @@ export type DailyMomentum = {
   remaining: number;
 };
 
-const DAY = 86_400_000;
-
 function isoFromDate(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
@@ -40,46 +38,61 @@ function previousDay(iso: string) {
   return isoFromDate(date);
 }
 
-/** An income on a calendar day is the sole rule for preserving the work streak. */
+const isSaturday = (iso: string) => new Date(`${iso}T12:00:00`).getDay() === 6;
+
+/** The day a streak continues from: yesterday, or Friday when yesterday was a Saturday off. */
+function previousWorkDay(iso: string, worked: Set<string>) {
+  const day = previousDay(iso);
+  return isSaturday(day) && !worked.has(day) ? previousDay(day) : day;
+}
+
+/**
+ * An income on a calendar day is the sole rule for preserving the work streak. A Saturday
+ * without work does not break it (and does not count): it is the weekly day off.
+ */
 export function calculateWorkStreak(incomes: Income[], today = todayISO()): WorkStreak {
   const days = [
     ...new Set(incomes.filter((income) => income.amount > 0).map((income) => income.date)),
   ].sort();
   if (days.length === 0) return { current: 0, best: 0, activeToday: false, milestone: null };
 
+  const daySet = new Set(days);
   let best = 1;
   let run = 1;
   for (let index = 1; index < days.length; index += 1) {
-    const previous = new Date(`${days[index - 1]}T12:00:00`).getTime();
-    const current = new Date(`${days[index]}T12:00:00`).getTime();
-    run = Math.round((current - previous) / DAY) === 1 ? run + 1 : 1;
+    run = previousWorkDay(days[index], daySet) === days[index - 1] ? run + 1 : 1;
     best = Math.max(best, run);
   }
 
   const activeToday = days.includes(today);
-  const anchor = activeToday ? today : previousDay(today);
+  const anchor = activeToday ? today : previousWorkDay(today, daySet);
   let current = 0;
   let cursor = anchor;
-  const daySet = new Set(days);
   while (daySet.has(cursor)) {
     current += 1;
-    cursor = previousDay(cursor);
+    cursor = previousWorkDay(cursor, daySet);
   }
-  if (!activeToday && !daySet.has(previousDay(today))) current = 0;
   const milestone =
     activeToday && [3, 7, 14, 30].includes(current) ? (current as 3 | 7 | 14 | 30) : null;
   return { current, best, activeToday, milestone };
+}
+
+/**
+ * The net a work day needs to cover its share of the fixed monthly expenses. The day's own
+ * costs are not added: they are already taken off the net it is compared with.
+ */
+export function dailyBreakEven(
+  settings: Pick<Settings, "fixedMonthlyExpenses" | "workDaysPerMonth">,
+) {
+  return Math.round(settings.fixedMonthlyExpenses / Math.max(1, settings.workDaysPerMonth));
 }
 
 export function calculateDailyMomentum(data: AppData, date = todayISO()): DailyMomentum {
   const incomes = filterByDate(data.incomes, date);
   const expenses = filterByDate(data.expenses, date);
   const trips = filterByDate(data.trips ?? [], date);
-  const costs = totalCosts(incomes, expenses, data.vehicle, data.settings, trips);
   const net = netProfit(incomes, expenses, data.vehicle, data.settings, trips);
-  const breakEven = Math.round(
-    data.settings.fixedMonthlyExpenses / Math.max(1, data.settings.workDaysPerMonth) + costs,
-  );
+  const breakEven = dailyBreakEven(data.settings);
   const goal = data.settings.dailyGoal;
   const stage: DailyStage = incomes.length === 0 ? "start" : net >= goal ? "victory" : "stability";
   const target = stage === "stability" && net < breakEven ? breakEven : goal;
@@ -101,11 +114,17 @@ export type MotivationChange = {
   milestone?: "streak" | "break-even" | "goal";
 };
 
-export function incomeMotivation(data: AppData, income: Omit<Income, "id">): MotivationChange {
+/** `trip`: the drive that brought the income, whose fuel comes off the same day. */
+export function incomeMotivation(
+  data: AppData,
+  income: Omit<Income, "id">,
+  trip?: Omit<Trip, "id">,
+): MotivationChange {
   const before = calculateDailyMomentum(data, income.date);
   const afterData = {
     ...data,
     incomes: [...data.incomes, { ...income, id: "motivation-preview" }],
+    trips: trip ? [...(data.trips ?? []), { ...trip, id: "motivation-preview" }] : data.trips,
   };
   const after = calculateDailyMomentum(afterData, income.date);
   const delta = netFromIncome({ ...income, id: "motivation-preview" });
@@ -167,7 +186,8 @@ export function tripMotivation(
   trip: Omit<Trip, "id">,
   income?: Omit<Income, "id" | "km" | "tripId"> | null,
 ) {
-  if (income) return incomeMotivation(data, { ...income, km: 0, tripId: "motivation-preview" });
+  if (income)
+    return incomeMotivation(data, { ...income, km: 0, tripId: "motivation-preview" }, trip);
   const before = calculateDailyMomentum(data, trip.date);
   const after = calculateDailyMomentum(
     { ...data, trips: [...data.trips, { ...trip, id: "motivation-preview" }] },

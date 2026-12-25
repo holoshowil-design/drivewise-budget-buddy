@@ -47,7 +47,46 @@ export function finishPath(cur: {
   last?: { lat: number; lon: number };
 }): PathPoint[] | undefined {
   const path = cur.last ? addPathPoint(cur.path, cur.last, true) : (cur.path ?? []);
-  return path.length >= 2 ? path : undefined;
+  return path.length >= 2 ? simplifyPath(path) : undefined;
+}
+
+/** A dropped point is never further than this from the line drawn without it (30 m). */
+const STRAIGHT_KM = 0.03;
+/** Kept points stay closer than GAP_KM, or a straight highway would look like lost GPS. */
+const MAX_SPAN_KM = 1.2;
+
+/**
+ * Drops the points of a straight stretch. Every trip's route is stored on the phone and sent
+ * with each sync, so a day of highway should not cost hundreds of points that draw one line.
+ */
+export function simplifyPath(path: PathPoint[]): PathPoint[] {
+  if (path.length < 3) return path;
+  const out = [path[0]];
+  let from = 0;
+  for (let to = 2; to < path.length; to++) {
+    const straight =
+      distKm(path[from], path[to]) <= MAX_SPAN_KM &&
+      path.slice(from + 1, to).every((p) => offLineKm(p, path[from], path[to]) <= STRAIGHT_KM);
+    if (straight) continue;
+    from = to - 1;
+    out.push(path[from]);
+  }
+  out.push(path[path.length - 1]);
+  return out;
+}
+
+const distKm = (a: PathPoint, b: PathPoint) =>
+  haversine({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] });
+
+/** Distance of `p` from the segment a–b, on a flat map (fine for a kilometer). */
+function offLineKm(p: PathPoint, a: PathPoint, b: PathPoint) {
+  const kx = 111.32 * Math.cos((a[0] * Math.PI) / 180);
+  const ky = 110.57;
+  const [px, py] = [(p[1] - a[1]) * kx, (p[0] - a[0]) * ky];
+  const [bx, by] = [(b[1] - a[1]) * kx, (b[0] - a[0]) * ky];
+  const len2 = bx * bx + by * by;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, (px * bx + py * by) / len2)) : 0;
+  return Math.hypot(px - t * bx, py - t * by);
 }
 
 /**

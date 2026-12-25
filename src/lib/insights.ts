@@ -1,6 +1,7 @@
 import {
   drivenKm,
   filterByRange,
+  netFromIncome,
   netProfit,
   fmt,
   fmtPrecise,
@@ -42,14 +43,15 @@ export function buildInsights(data: AppData): Insight[] {
 
   if (prev > 0 || cur > 0) {
     const diff = cur - prev;
-    const pct = prev > 0 ? Math.round((diff / prev) * 100) : 100;
+    // A percentage only means something against a profitable week.
+    const pct = prev > 0 && cur > 0 ? `${Math.abs(Math.round((diff / prev) * 100))}%` : null;
     out.push({
       id: "weekcmp",
       tone: diff >= 0 ? "good" : "warn",
       title:
         diff >= 0
-          ? `השבוע טוב ב-${Math.abs(pct)}% מהשבוע שעבר`
-          : `השבוע נמוך ב-${Math.abs(pct)}% מהשבוע שעבר`,
+          ? `השבוע טוב ${pct ? `ב-${pct} ` : ""}מהשבוע שעבר`
+          : `השבוע נמוך ${pct ? `ב-${pct} ` : ""}מהשבוע שעבר`,
       detail: `${fmt(cur, c)} מול ${fmt(prev, c)}`,
     });
   }
@@ -86,19 +88,26 @@ export function buildInsights(data: AppData): Insight[] {
   }
 
   // best day of week
-  const byDow = new Map<number, number>();
+  // The average of a worked day, so a weekday that came up more often does not win by count.
+  const byDow = new Map<number, { total: number; dates: Set<string> }>();
   for (const i of filterByRange(data.incomes, isoOffset(59), isoOffset(0))) {
-    const dow = new Date(i.date).getDay();
-    byDow.set(dow, (byDow.get(dow) || 0) + i.amount * (1 - i.commissionPct / 100) + (i.tip || 0));
+    const dow = new Date(`${i.date}T12:00:00`).getDay();
+    const d = byDow.get(dow) ?? { total: 0, dates: new Set<string>() };
+    d.total += netFromIncome(i);
+    d.dates.add(i.date);
+    byDow.set(dow, d);
   }
-  if (byDow.size >= 3) {
-    const best = [...byDow.entries()].sort((a, b) => b[1] - a[1])[0];
+  const dows = [...byDow.entries()]
+    .filter(([, d]) => d.dates.size >= 2)
+    .map(([dow, d]) => [dow, d.total / d.dates.size] as const);
+  if (dows.length >= 3) {
+    const best = dows.sort((a, b) => b[1] - a[1])[0];
     const names = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
     out.push({
       id: "bestday",
       tone: "good",
       title: `יום ${names[best[0]]} הוא היום החזק שלך`,
-      detail: `סה״כ ${fmt(best[1], c)} בחודשיים האחרונים`,
+      detail: `בממוצע ${fmt(best[1], c)} ליום עבודה, בחודשיים האחרונים`,
     });
   }
 

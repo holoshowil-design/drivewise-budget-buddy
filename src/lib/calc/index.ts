@@ -3,10 +3,12 @@ import { isBetween, workTrips } from "../between-trip";
 import {
   drivenKm,
   fuelCostFor,
+  isPrivateTrip,
   monthRange,
   netFromIncome,
   sumHours,
   todayISO,
+  tripEnergy,
   type AppData,
   type Expense,
   type Income,
@@ -28,6 +30,11 @@ export type DayCalc = {
   betweenKm: number; // of km: driven between work trips
   betweenSeconds: number; // time spent driving between work trips
   hours: number;
+  // The tank also feeds these; used only to compare refuels with the estimate:
+  refuels: number; // how many refuels were logged
+  privateKm: number; // private drives, outside every work number
+  privateFuel: number; // their estimated fuel cost
+  idleUnits: number; // liters (kWh) burned standing with the engine on, private drives included
   incomes: Income[];
   expenses: Expense[];
   trips: Trip[];
@@ -52,6 +59,10 @@ const EMPTY: Totals = {
   betweenKm: 0,
   betweenSeconds: 0,
   hours: 0,
+  refuels: 0,
+  privateKm: 0,
+  privateFuel: 0,
+  idleUnits: 0,
   daysWorked: 0,
   tripCount: 0,
   recordCount: 0,
@@ -72,6 +83,7 @@ function calcDay(
     .filter((e) => e.category !== "fuel")
     .reduce((s, e) => s + e.amount, 0);
   const costs = fuel.estimated + otherExpenses;
+  const priv = trips.filter(isPrivateTrip);
   return {
     date,
     gross,
@@ -86,6 +98,13 @@ function calcDay(
     betweenKm: trips.filter(isBetween).reduce((s, t) => s + (t.km || 0), 0),
     betweenSeconds: trips.filter(isBetween).reduce((s, t) => s + (t.seconds || 0), 0),
     hours: sumHours(incomes, trips),
+    refuels: expenses.filter((e) => e.category === "fuel").length,
+    privateKm: priv.reduce((s, t) => s + (t.km || 0), 0),
+    privateFuel: priv.reduce((s, t) => s + tripEnergy(t, data.vehicle, data.settings).cost, 0),
+    idleUnits: trips.reduce(
+      (s, t) => s + tripEnergy({ ...t, km: 0 }, data.vehicle, data.settings).units,
+      0,
+    ),
     incomes,
     expenses,
     trips,
@@ -131,6 +150,10 @@ export function sumDays(days: Map<string, DayCalc>, from: string, to: string): T
     t.betweenKm += d.betweenKm;
     t.betweenSeconds += d.betweenSeconds;
     t.hours += d.hours;
+    t.refuels += d.refuels;
+    t.privateKm += d.privateKm;
+    t.privateFuel += d.privateFuel;
+    t.idleUnits += d.idleUnits;
     t.tripCount += workTrips(d.trips).length;
     t.recordCount += d.incomes.length + d.expenses.length;
     if (d.incomes.length > 0) t.daysWorked++;
@@ -166,23 +189,33 @@ export function monthForecast(days: Map<string, DayCalc>, data: AppData, today =
   };
 }
 
+const MIN_REFUELS = 3;
+const MIN_KM = 400;
+
 /**
  * Compares logged refuels with the km-based estimate for a period and, when
- * they differ clearly, suggests the consumption that matches the refuels.
+ * they differ clearly, suggests the consumption that matches the refuels. The
+ * tank feeds private drives and idling too, so both are part of the comparison.
+ * A tank filled today is driven on later: a few refuels and a real distance are
+ * needed before the numbers say anything about the car.
  */
 export function fuelComparison(t: Totals, data: AppData) {
-  const { fuelActual: actual, fuelEstimated: estimated, km } = t;
+  const actual = t.fuelActual;
+  const estimated = t.fuelEstimated + t.privateFuel;
+  const km = t.km + t.privateKm;
   if (actual <= 0 || estimated <= 0 || km <= 0)
     return { actual, estimated, diff: actual - estimated, suggestedConsumption: null };
   const price = data.settings.fuelPrice;
-  const litres = price > 0 ? actual / price : 0;
+  const litres = price > 0 ? actual / price - t.idleUnits : 0;
   const implied = litres > 0 ? km / litres : 0;
   const off = Math.abs(actual - estimated) / estimated;
+  const enough = t.refuels >= MIN_REFUELS && km >= MIN_KM;
   return {
     actual,
     estimated,
     diff: actual - estimated,
-    suggestedConsumption: off >= 0.15 && implied > 0 ? Math.round(implied * 10) / 10 : null,
+    suggestedConsumption:
+      enough && off >= 0.15 && implied > 0 ? Math.round(implied * 10) / 10 : null,
   };
 }
 

@@ -292,13 +292,22 @@ export function ProfitabilityGauge({ data }: { data: AppData }) {
   );
   const pct =
     income > 0 ? Math.max(0, Math.min(100, Math.round(((income - costs) / income) * 100))) : 0;
-  const tone = pct >= 65 ? "var(--success)" : pct >= 45 ? "var(--warning)" : "var(--destructive)";
+  const tone =
+    income <= 0
+      ? "var(--ink)"
+      : pct >= 65
+        ? "var(--success)"
+        : pct >= 45
+          ? "var(--warning)"
+          : "var(--destructive)";
   const msg =
-    pct >= 65
-      ? "רווחיות מצוינת"
-      : pct >= 45
-        ? "רווחיות סבירה — כדאי לצמצם הוצאות"
-        : "רווחיות נמוכה — בדוק דלק ועמלות";
+    income <= 0
+      ? "עוד אין הכנסות החודש"
+      : pct >= 65
+        ? "רווחיות מצוינת"
+        : pct >= 45
+          ? "רווחיות סבירה — כדאי לצמצם הוצאות"
+          : "רווחיות נמוכה — בדוק דלק ועמלות";
 
   return (
     <Card>

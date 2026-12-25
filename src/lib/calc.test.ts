@@ -88,11 +88,33 @@ describe("monthly forecast", () => {
 
 describe("refuels vs estimate", () => {
   it("suggests the consumption implied by the refuels when they differ clearly", () => {
-    // 120 km at 12 km/l = 70 ₪ estimated; refuels 105 ₪ = 15 l → 8 km/l.
-    const d = appData({ incomes: [income({ km: 120 })], expenses: [expense({ amount: 105 })] });
+    // 480 km at 12 km/l = 280 ₪ estimated; three refuels of 140 ₪ = 60 l → 8 km/l.
+    const d = appData({
+      incomes: [income({ km: 480 })],
+      expenses: [1, 2, 3].map(() => expense({ amount: 140 })),
+    });
     const c = fuelComparison(sumDays(buildDays(d), "2026-10-01", "2026-10-31"), d);
-    expect(c.diff).toBeCloseTo(35);
+    expect(c.diff).toBeCloseTo(140);
     expect(c.suggestedConsumption).toBe(8);
+  });
+
+  it("no suggestion from one full tank early in the month", () => {
+    const d = appData({ incomes: [income({ km: 40 })], expenses: [expense({ amount: 280 })] });
+    expect(
+      fuelComparison(sumDays(buildDays(d), "2026-10-01", "2026-10-31"), d).suggestedConsumption,
+    ).toBeNull();
+  });
+
+  it("counts private drives and idling, which burn from the same tank", () => {
+    // 480 work + 240 private km = 60 l, and 5 hours idling at 0.8 = 4 l: 64 l = 448 ₪.
+    const d = appData({
+      incomes: [income({ km: 480 })],
+      trips: [trip({ km: 240, kind: "private", idleSeconds: 5 * 3600 })],
+      expenses: [1, 2, 3, 4].map(() => expense({ amount: 112 })),
+    });
+    const c = fuelComparison(sumDays(buildDays(d), "2026-10-01", "2026-10-31"), d);
+    expect(c.diff).toBeCloseTo(0);
+    expect(c.suggestedConsumption).toBeNull();
   });
 
   it("no suggestion when they are close", () => {
@@ -104,6 +126,16 @@ describe("refuels vs estimate", () => {
 });
 
 describe("CSV export", () => {
+  it("adds up to the fuel the profit charges: idling in, private drives out", () => {
+    const d = appData({
+      trips: [trip({ km: 24, idleSeconds: 3600 }), trip({ km: 60, kind: "private" })],
+    });
+    const lines = buildReportCsv(d, d).split("\r\n");
+    expect(lines[1]).toContain("19.60"); // 14 for the km + 0.8 l × 7
+    expect(lines[2].startsWith("נסיעה פרטית,")).toBe(true);
+    expect(lines[2]).not.toContain("35.00");
+  });
+
   it("quotes commas, quotes and new lines", () => {
     expect(csvCell("a,b")).toBe('"a,b"');
     expect(csvCell('say "hi"')).toBe('"say ""hi"""');

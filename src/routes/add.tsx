@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react
 import {
   useAppData,
   todayISO,
+  drivenKm,
   sumIncomes,
   sumHours,
   fmt,
@@ -185,7 +186,12 @@ function IncomeForm({ initialDate }: { initialDate?: string }) {
         (data.trips ?? []).filter((t) => t.date === form.date),
       ) * 10,
     ) / 10;
-  const dayKm = dayIncomes.reduce((s, i) => s + (i.km || 0), 0);
+  const dayKm = Math.round(
+    drivenKm(
+      dayIncomes,
+      (data.trips ?? []).filter((t) => t.date === form.date),
+    ),
+  );
 
   const amountNum = numberOr(form.amount, 0);
   // The % field lives under "more details"; it stays in view while closed only for a
@@ -330,7 +336,8 @@ function IncomeForm({ initialDate }: { initialDate?: string }) {
         <button
           type="button"
           onClick={() => setShowMore((v) => !v)}
-          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          aria-expanded={showMore}
+          className="-my-1 flex min-h-10 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
         >
           <ChevronDown
             className={`h-3.5 w-3.5 transition-transform ${showMore ? "rotate-180" : ""}`}
@@ -362,7 +369,7 @@ function IncomeForm({ initialDate }: { initialDate?: string }) {
         <Button
           ref={saveButton}
           onClick={submit}
-          className="reward-action w-full h-12 text-base font-semibold"
+          className={`reward-action ${SAVE_BUTTON}`}
           size="lg"
         >
           {dayIncomes.length > 0 ? "הוסף לסכום היום" : "שמירת הכנסה"}
@@ -387,6 +394,10 @@ function IncomeForm({ initialDate }: { initialDate?: string }) {
     </Card>
   );
 }
+
+/** Stays in view above the bottom bar, so saving never needs a scroll. */
+const SAVE_BUTTON =
+  "sticky bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] z-10 h-12 w-full text-base font-semibold";
 
 const expenseCats: ExpenseCategory[] = [
   "insurance",
@@ -447,34 +458,6 @@ function ExpenseForm({ initialDate }: { initialDate?: string }) {
     <Card className="mt-4">
       <CardContent className="p-4 space-y-3">
         <LiveReaction kind="expense" amount={numberOr(form.amount, 0)} />
-        <Field label="תאריך">
-          <DateInput
-            value={form.date}
-            onChange={(date) => {
-              setForm({ ...form, date });
-              setErrors({});
-            }}
-            error={errors.date}
-          />
-        </Field>
-        <Field label="קטגוריה">
-          <div className="grid grid-cols-4 gap-2">
-            {expenseCats.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setForm({ ...form, category: cat })}
-                className={`rounded-xl border px-2 py-2 text-[11px] font-medium leading-tight transition-colors ${
-                  form.category === cat
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border bg-muted/40 text-muted-foreground"
-                }`}
-              >
-                {categoryLabel(cat)}
-              </button>
-            ))}
-          </div>
-        </Field>
         <Field label="סכום ₪">
           <NumberField
             id="expense-amount"
@@ -494,6 +477,35 @@ function ExpenseForm({ initialDate }: { initialDate?: string }) {
           onPick={bump}
           onClear={() => setForm({ ...form, amount: "" })}
         />
+        <Field label="קטגוריה" group>
+          <div className="grid grid-cols-4 gap-2">
+            {expenseCats.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                aria-pressed={form.category === cat}
+                onClick={() => setForm({ ...form, category: cat })}
+                className={`rounded-xl border px-2 py-2 text-[11px] font-medium leading-tight transition-colors ${
+                  form.category === cat
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border bg-muted/40 text-muted-foreground"
+                }`}
+              >
+                {categoryLabel(cat)}
+              </button>
+            ))}
+          </div>
+        </Field>
+        <Field label="תאריך">
+          <DateInput
+            value={form.date}
+            onChange={(date) => {
+              setForm({ ...form, date });
+              setErrors({});
+            }}
+            error={errors.date}
+          />
+        </Field>
         <Field label="הערה (אופציונלי)">
           <Textarea
             value={form.note}
@@ -501,7 +513,7 @@ function ExpenseForm({ initialDate }: { initialDate?: string }) {
             rows={2}
           />
         </Field>
-        <Button onClick={submit} className="w-full h-12 text-base font-semibold" size="lg">
+        <Button onClick={submit} className={SAVE_BUTTON} size="lg">
           שמירת הוצאה
         </Button>
         <DayRecords date={form.date} kind="expense" />
@@ -604,7 +616,7 @@ function FuelForm({ initialDate }: { initialDate?: string }) {
             rows={2}
           />
         </Field>
-        <Button onClick={submit} className="w-full h-12 text-base font-semibold" size="lg">
+        <Button onClick={submit} className={SAVE_BUTTON} size="lg">
           שמירה
         </Button>
         <DayRecords date={form.date} kind="fuel" />
@@ -641,11 +653,28 @@ function DateInput({
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+/** The label wraps its field, so tapping the text focuses it. `group` is for a set of buttons. */
+function Field({
+  label,
+  group = false,
+  children,
+}: {
+  label: string;
+  group?: boolean;
+  children: React.ReactNode;
+}) {
+  const text = <span className="block text-xs font-medium text-muted-foreground">{label}</span>;
+  if (group)
+    return (
+      <div role="group" aria-label={label} className="space-y-1.5">
+        {text}
+        {children}
+      </div>
+    );
   return (
-    <div className="space-y-1.5">
-      <Label className="text-xs font-medium text-muted-foreground">{label}</Label>
+    <Label className="block space-y-1.5 font-normal">
+      {text}
       {children}
-    </div>
+    </Label>
   );
 }

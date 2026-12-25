@@ -51,6 +51,7 @@ import { StopsSummary } from "@/components/StopsSummary";
 import { celebrate, crossedDailyGoal } from "@/lib/rewards";
 import { hushSound, playSound } from "@/lib/sound";
 import { calculateWorkStreak, tripMotivation } from "@/lib/motivation";
+import { dayOf, daysOf } from "@/lib/calc";
 import { looksForgotten } from "@/lib/gps";
 import { hasBackgroundTracking } from "@/lib/location";
 import { GPS_ERROR_EVENT, readGpsError } from "@/lib/trip-gps";
@@ -243,15 +244,13 @@ export function TripTracker({
     const cur = activeRef.current;
     setAskWait(false);
     if (!cur) return;
-    const now = Date.now();
-    const stoodFor = Math.max(0, (now - (cur.lastMoveAt ?? now)) / 1000);
+    // A running stop, counted from when the car stopped until it drives on. Adding only the
+    // time stood so far lost whatever came after the tap.
     persist({
-      ...cur,
-      waitSeconds: (cur.waitSeconds ?? 0) + stoodFor,
-      lastMoveAt: now,
-      waitSnoozeUntil: now + WAIT_SNOOZE_MS,
+      ...startStop(cur, "wait", cur.lastMoveAt ?? cur.startedAt),
+      waitSnoozeUntil: Date.now() + WAIT_SNOOZE_MS,
     });
-    toast("ההמתנה נרשמת · נשאל שוב בעוד 15 דקות");
+    toast("ההמתנה נרשמת עד שתמשיך לנסוע");
   };
 
   /** Starts a stop with the reason picked (back when the car stopped, when asked so). */
@@ -407,10 +406,12 @@ export function TripTracker({
   const onDelete = useCallback((t: Trip) => deleteRef.current(t), []);
 
   const saveEnded: ComponentProps<typeof TripEndDialog>["onSave"] = (trip, income) => {
+    const meta = endingMetaRef.current;
+    const driven = { ...trip, idleSeconds: meta.idleSeconds };
     const reachedGoal = income
-      ? crossedDailyGoal(data, { ...income, km: 0, tripId: "reward-trip-preview" }, trip)
+      ? crossedDailyGoal(data, { ...income, km: 0, tripId: "reward-trip-preview" }, driven)
       : false;
-    const feedback = tripMotivation(data, trip, income);
+    const feedback = tripMotivation(data, driven, income);
     const nextStreak = income
       ? calculateWorkStreak([
           ...data.incomes,
@@ -418,7 +419,6 @@ export function TripTracker({
         ])
       : calculateWorkStreak(data.incomes);
     const trigger = document.activeElement;
-    const meta = endingMetaRef.current;
     const path = activeRef.current ? finishPath(activeRef.current) : undefined;
     saveTripWithIncome(
       {
@@ -470,12 +470,8 @@ export function TripTracker({
     : 0;
   const avgSpeed = active && elapsed > 0 ? active.km / (elapsed / 3600) : 0;
   const today = todayISO();
-  const todayIncomes = data.incomes.filter((item) => item.date === today);
-  const grossToday = todayIncomes.reduce(
-    (sum, item) => sum + item.amount * (1 - item.commissionPct / 100) + (item.tip || 0),
-    0,
-  );
-  const liveNet = grossToday - liveCost;
+  // The dashboard's own net for today, less the fuel of the drive running now.
+  const liveNet = dayOf(daysOf(data), today, data).net - (privateNow ? 0 : liveCost);
   // Work time today: work trips and the time between them, the running one included.
   const workToday = workSecondsOn(
     data.trips,
@@ -534,7 +530,7 @@ export function TripTracker({
                 <span className="num font-display mt-2 text-4xl font-bold text-hud-foreground">
                   {fmt(liveNet, c)}
                 </span>
-                <span className="text-xs text-hud-muted">נטו היום אחרי דלק</span>
+                <span className="text-xs text-hud-muted">רווח נקי היום</span>
               </div>
             </div>
           </div>
@@ -604,7 +600,7 @@ export function TripTracker({
                   className="h-12 text-destructive"
                   onClick={() => answerAuto("private")}
                 >
-                  <X className="h-5 w-5" /> לא, נסיעה פרטית (לא לשמור)
+                  <X className="h-5 w-5" /> לא, נסיעה פרטית (בלי חישובי עבודה)
                 </Button>
               </div>
             </CardContent>
@@ -701,6 +697,7 @@ export function TripTracker({
           open
           mode="end"
           initial={ending}
+          idleSeconds={endingMetaRef.current.idleSeconds}
           stops={endingMetaRef.current.stops}
           onOpenChange={(o) => {
             if (!o) resumeAfterCancel();
@@ -742,6 +739,7 @@ export function TripTracker({
             waitSeconds: editing.waitSeconds ?? 0,
           }}
           initialIncome={editIncome}
+          idleSeconds={editing.idleSeconds}
           stops={editing.stops}
           betweenTrip={isSideDrive(editing)}
           privateTrip={isPrivate(editing)}
