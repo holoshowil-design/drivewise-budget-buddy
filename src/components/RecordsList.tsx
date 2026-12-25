@@ -5,7 +5,10 @@ import {
   netFromIncome,
   fmt,
   todayISO,
-  effectiveFuelParams,
+  estimateEnergyCostByDate,
+  tripEnergy,
+  type AppData,
+  type Trip,
   type Income,
   type Expense,
   type ExpenseCategory,
@@ -52,6 +55,12 @@ type Row = { type: "income"; item: Income } | { type: "expense"; item: Expense }
 
 /** Rows shown before "show more"; whole days are kept together. */
 const PAGE_ROWS = 40;
+
+/** The fuel the profit charges for an income: its trip's (idling included), or its own km. */
+const incomeFuel = (income: Income, trip: Trip | undefined, data: AppData) =>
+  trip
+    ? tripEnergy(trip, data.vehicle, data.settings).cost
+    : estimateEnergyCostByDate([income], data.vehicle, data.settings).cost;
 
 const rowNet = (r: Row) =>
   r.type === "income" ? netFromIncome(r.item as Income) : -(r.item as Expense).amount;
@@ -156,19 +165,7 @@ export function RecordsList({ incomes, expenses }: { incomes: Income[]; expenses
                   ? data.trips.find((t) => t.id === incomeItem.tripId)
                   : undefined;
                 const km = trip ? trip.km : incomeItem?.km || 0;
-                const energy =
-                  incomeItem && km > 0
-                    ? (() => {
-                        const { price, consumption } = effectiveFuelParams(
-                          incomeItem.date,
-                          data.vehicle,
-                          data.settings,
-                          incomeItem.time,
-                        );
-                        const cons = consumption > 0 ? consumption : 1;
-                        return (km / cons) * price;
-                      })()
-                    : 0;
+                const energy = incomeItem && km > 0 ? incomeFuel(incomeItem, trip, data) : 0;
                 const title = trip
                   ? "נסיעה"
                   : isIncome
@@ -327,16 +324,7 @@ function DetailSummary({ row }: { row: Row }) {
   const trip = income?.tripId ? data.trips.find((t) => t.id === income.tripId) : undefined;
   const time = trip?.time ?? item.time;
   const km = trip ? trip.km : income?.km || 0;
-  const fuel = (() => {
-    if (!income || km <= 0) return 0;
-    const { price, consumption } = effectiveFuelParams(
-      income.date,
-      data.vehicle,
-      data.settings,
-      income.time,
-    );
-    return (km / (consumption > 0 ? consumption : 1)) * price;
-  })();
+  const fuel = income && km > 0 ? incomeFuel(income, trip, data) : 0;
 
   const lines: { label: string; value: string; strong?: boolean; tone?: "good" | "bad" }[] = [];
   if (income) {
@@ -438,7 +426,7 @@ function IncomeEdit({
       commissionPct: numberOr(f.commissionPct, 0),
       tip: numberOr(f.tip, 0),
       hours: numberOr(f.hours, 0),
-      km: numberOr(f.km, 0),
+      km: item.tripId ? 0 : numberOr(f.km, 0),
       note: f.note.trim() || undefined,
     });
   };
@@ -459,7 +447,7 @@ function IncomeEdit({
           error={errors.amount}
         />
       </F>
-      <div className="grid grid-cols-3 gap-2">
+      <div className={`grid gap-2 ${item.tripId ? "grid-cols-2" : "grid-cols-3"}`}>
         <F label="עמלה %">
           <NumberField
             value={f.commissionPct}
@@ -474,9 +462,16 @@ function IncomeEdit({
             error={errors.hours}
           />
         </F>
-        <F label="ק״מ">
-          <NumberField value={f.km} onValueChange={(km) => setF({ ...f, km })} error={errors.km} />
-        </F>
+        {/* A trip's km are on the trip itself (edited on the trip screen). */}
+        {!item.tripId && (
+          <F label="ק״מ">
+            <NumberField
+              value={f.km}
+              onValueChange={(km) => setF({ ...f, km })}
+              error={errors.km}
+            />
+          </F>
+        )}
       </div>
       <F label="תשר">
         <NumberField
@@ -571,9 +566,9 @@ function ExpenseEdit({
 
 function F({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1.5">
-      <Label className="text-xs font-medium text-muted-foreground">{label}</Label>
+    <Label className="block space-y-1.5 font-normal">
+      <span className="block text-xs text-muted-foreground font-medium">{label}</span>
       {children}
-    </div>
+    </Label>
   );
 }

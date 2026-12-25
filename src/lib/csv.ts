@@ -1,7 +1,9 @@
 import {
   categoryLabel,
   effectiveFuelParams,
+  isPrivateTrip,
   netFromIncome,
+  tripEnergy,
   type AppData,
   type Expense,
   type Income,
@@ -90,7 +92,7 @@ export function buildReportCsv(
   for (const t of r.trips) {
     lines.push(
       row([
-        t.kind === "between" ? "בין נסיעות" : "נסיעה",
+        t.kind === "between" ? "בין נסיעות" : isPrivateTrip(t) ? "נסיעה פרטית" : "נסיעה",
         t.date,
         t.time,
         "GPS",
@@ -101,7 +103,8 @@ export function buildReportCsv(
         t.km.toFixed(2),
         Math.round(t.seconds / 60),
         "",
-        money(fuelFor(t.km, t.date, t.time, data)),
+        // A private drive is outside the profit, so its fuel is not in the column that sums to it.
+        isPrivateTrip(t) ? "" : money(tripEnergy(t, data.vehicle, data.settings).cost),
         t.note,
       ]),
     );

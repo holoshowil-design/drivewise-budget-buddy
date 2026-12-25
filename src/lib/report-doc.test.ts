@@ -18,6 +18,10 @@ const totals = {
   daysWorked: 2,
   tripCount: 0,
   recordCount: 2,
+  refuels: 0,
+  privateKm: 0,
+  privateFuel: 0,
+  idleUnits: 0,
 };
 
 describe("buildReportHtml", () => {

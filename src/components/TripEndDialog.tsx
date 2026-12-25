@@ -10,7 +10,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { useAppData, effectiveFuelParams, fmt, type Income } from "@/lib/store";
+import { useAppData, fmt, tripEnergy, type Income } from "@/lib/store";
 import { NumberField } from "@/components/NumberField";
 import { CommissionChips } from "@/components/CommissionChips";
 import { CommonAmounts } from "@/components/CommonAmounts";
@@ -38,6 +38,8 @@ type Props = {
   betweenTrip?: boolean;
   /** Stops inside the trip (shown, not edited here). */
   stops?: StopSeconds;
+  /** Standing with the engine on, for the fuel shown here (measured, not edited). */
+  idleSeconds?: number;
   /** A private drive: km and fuel only, outside the work numbers. */
   privateTrip?: boolean;
   /** End mode: save, then start the next trip right away (back-to-back rides). */
@@ -58,6 +60,7 @@ export function TripEndDialog({
   onSaveAndNext,
   betweenTrip = false,
   stops,
+  idleSeconds,
   privateTrip = false,
 }: Props) {
   const { data, ready } = useAppData();
@@ -112,8 +115,11 @@ export function TripEndDialog({
   };
   const hasErrors = Object.values(errors).some(Boolean);
   const err = (k: keyof typeof errors) => (showErrors ? errors[k] : undefined);
-  const p = effectiveFuelParams(date, data.vehicle, data.settings, time);
-  const fuel = (kmN / (p.consumption || 1)) * p.price;
+  const fuel = tripEnergy(
+    { id: "", date, time, km: kmN, seconds: 0, idleSeconds },
+    data.vehicle,
+    data.settings,
+  ).cost;
   const net = amountN * (1 - comN / 100) + tipN - fuel;
   const waitS = Math.max(0, numberOr(waitMin, 0) * 60);
   const totalS = Math.max(0, numberOr(driveMin, 0) * 60) + waitS;
@@ -338,9 +344,9 @@ export function TripEndDialog({
 
 function F({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
+    <Label className="block space-y-1 font-normal">
+      <span className="block text-xs text-muted-foreground font-medium">{label}</span>
       {children}
-    </div>
+    </Label>
   );
 }

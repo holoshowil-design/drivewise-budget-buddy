@@ -5,6 +5,7 @@ import { nearestPlace } from "@/lib/places";
 import {
   addPathPoint,
   finishPath,
+  simplifyPath,
   MAX_PATH_POINTS,
   placeCounts,
   routeStops,
@@ -47,6 +48,34 @@ describe("finishPath", () => {
     ]);
     expect(finishPath({ path: [[32, 34.8]], last: { lat: 32, lon: 34.8 } })).toBeUndefined();
     expect(finishPath({})).toBeUndefined();
+  });
+});
+
+describe("simplifyPath", () => {
+  const straight = Array.from({ length: 41 }, (_, i): PathPoint => [32 + i * 0.0025, 34.8]);
+
+  it("keeps few points of a straight road, and never looks like lost GPS", () => {
+    const out = simplifyPath(straight); // 11 km
+    expect(out.length).toBeLessThan(14);
+    expect(out[0]).toEqual(straight[0]);
+    expect(out[out.length - 1]).toEqual(straight[40]);
+    expect(splitGaps(out).some((p) => p.gap)).toBe(false);
+  });
+
+  it("keeps the corners", () => {
+    const corner: PathPoint = [32.005, 34.8];
+    const path: PathPoint[] = [[32, 34.8], [32.0025, 34.8], corner, [32.005, 34.803]];
+    expect(simplifyPath(path)).toEqual([[32, 34.8], corner, [32.005, 34.803]]);
+  });
+
+  it("keeps a real gap a gap", () => {
+    const path: PathPoint[] = [
+      [32, 34.8],
+      [32.0025, 34.8],
+      [32.05, 34.8],
+      [32.0525, 34.8],
+    ];
+    expect(splitGaps(simplifyPath(path)).filter((p) => p.gap)).toHaveLength(1);
   });
 });
 

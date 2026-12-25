@@ -48,9 +48,22 @@ export function readActive(): ActiveTrip | null {
   }
 }
 
+/** A full phone must not stop the measuring: the drawn route goes before the km and the time. */
+function storeActive(t: ActiveTrip) {
+  try {
+    localStorage.setItem(ACTIVE_KEY, JSON.stringify(t));
+  } catch {
+    try {
+      localStorage.setItem(ACTIVE_KEY, JSON.stringify({ ...t, path: undefined }));
+    } catch {
+      /* no room at all: the last stored state stays */
+    }
+  }
+}
+
 export function writeActive(t: ActiveTrip | null) {
   if (typeof window === "undefined") return;
-  if (t) localStorage.setItem(ACTIVE_KEY, JSON.stringify(t));
+  if (t) storeActive(t);
   else localStorage.removeItem(ACTIVE_KEY);
   window.dispatchEvent(new Event(ACTIVE_EVENT));
 }

@@ -28,10 +28,11 @@ export function EngineSettings() {
         />
       </div>
       <div className="space-y-1">
-        <Label className="text-xs text-muted-foreground">
+        <Label htmlFor="engine-idle" className="text-xs text-muted-foreground">
           צריכה בעמידה עם מנוע דלוק ({energyUnitLabel(data.vehicle)} לשעה)
         </Label>
         <NumberField
+          id="engine-idle"
           value={text}
           onValueChange={(v) => {
             setText(v);

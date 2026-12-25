@@ -264,7 +264,7 @@ export function MomentumCoach({ data }: { data: AppData }) {
           to={streak.activeToday ? "/trip" : "/add"}
           search={
             (streak.activeToday
-              ? { action: "start_trip", mode: "drive" }
+              ? {} // opens the trip screen; only the swipe starts a trip
               : { tab: "income" }) as never
           }
           className="momentum-action"
@@ -337,10 +337,10 @@ export function PremiumStats({
     filterByDate(data.trips ?? [], iso(new Date())),
   );
   const hourly = hours > 0 ? (income - expense) / hours : 0;
-  const kmRatio = km > 0 ? (income - expense) / km : 0;
+  // Facts of today, not praise: the same words must be true on a bad day too.
   const badges = [
-    hourly > 70 ? "תעריף שעה חזק" : "קצב היום",
-    kmRatio > 4 ? "⚡ יחס ק״מ מיטבי" : "עלות מבוקרת",
+    hourly > 0 ? `${fmt(hourly, c)} נקי לשעה` : "היום",
+    km > 0 ? `${km.toLocaleString("he-IL", { maximumFractionDigits: 0 })} ק״מ היום` : "היום",
   ];
   const stats = [
     {
@@ -363,7 +363,7 @@ export function PremiumStats({
       label: "נקודת איזון",
       value: breakEven,
       icon: Award,
-      badge: "יעד מינימום",
+      badge: "מכסה הוצאות קבועות",
       tone: "text-muted-foreground",
       fill: "vermilion",
     },

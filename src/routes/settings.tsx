@@ -9,7 +9,8 @@ import {
 } from "lucide-react";
 import { FoldCard } from "@/components/FoldCard";
 import { useState, useEffect } from "react";
-import { useAppData, type VehicleType } from "@/lib/store";
+import { todayISO, useAppData, type VehicleType } from "@/lib/store";
+import { exportFile } from "@/lib/export-file";
 import { PageHeader } from "@/components/PageHeader";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -96,6 +97,9 @@ function SettingsPage() {
   const vErr = (k: keyof typeof vehicleErrors) =>
     showErrors.vehicle ? vehicleErrors[k] : undefined;
 
+  // Refill the form only when a value it shows was changed elsewhere (another device, the
+  // online price). Flipping a switch on this page must not wipe a number being typed.
+  const savedKey = JSON.stringify([toText(data.settings, data.vehicle), data.vehicle]);
   useEffect(() => {
     if (ready) {
       setS(data.settings);
@@ -105,7 +109,7 @@ function SettingsPage() {
       setOrigConsumption(data.vehicle.consumption);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- toText is a pure helper
-  }, [ready, data.settings, data.vehicle]);
+  }, [ready, savedKey]);
 
   const syncFuelPrice = async () => {
     setLoadingPrice(true);
@@ -113,9 +117,10 @@ function SettingsPage() {
       const res = await fetchPrice();
       if (res.ok) {
         const stamp = new Date().toISOString();
-        setS((prev) => ({ ...prev, fuelPrice: res.price, fuelPriceUpdatedAt: stamp }));
+        // Only the price: a consumption still being typed is saved with "שמור רכב".
+        recordFuelPriceChange(res.price, data.vehicle.consumption);
+        updateSettings({ fuelPriceUpdatedAt: stamp });
         setNum({ fuelPrice: String(res.price) });
-        recordFuelPriceChange(res.price, parseNumber(t.consumption) ?? origConsumption);
         setOrigFuelPrice(res.price);
         toast.success(`מחיר עודכן: ₪${res.price} לליטר — יחול מהיום ואילך`);
       } else {
@@ -163,8 +168,19 @@ function SettingsPage() {
   };
 
   const resetAll = () => {
-    if (!confirm("למחוק את כל הנתונים? פעולה זו לא ניתנת לביטול.")) return;
-    update(() => ({ incomes: [], expenses: [], trips: [], vehicle: v, settings: s }));
+    if (
+      !confirm(
+        `למחוק ${data.incomes.length} הכנסות, ${data.expenses.length} הוצאות ו-${data.trips.length} נסיעות, גם מהענן? אי אפשר לבטל. כדאי לייצא גיבוי קודם.`,
+      )
+    )
+      return;
+    update((d) => ({
+      incomes: [],
+      expenses: [],
+      trips: [],
+      vehicle: d.vehicle,
+      settings: d.settings,
+    }));
     toast.success("כל הנתונים נמחקו");
   };
 
@@ -299,8 +315,8 @@ function SettingsPage() {
             שינוי מחיר או צריכה נרשם עם התאריך והשעה המדויקת ויחול רק מאותו רגע והלאה — רשומות
             שהוזנו קודם ישמרו את המחיר והצריכה שהיו תקפים אז. המחיר האונליין הוא המחיר המרבי לצרכן
             בשירות עצמי.
-            {s.fuelPriceUpdatedAt &&
-              ` עודכן לאחרונה: ${new Date(s.fuelPriceUpdatedAt).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}.`}
+            {data.settings.fuelPriceUpdatedAt &&
+              ` עודכן לאחרונה: ${new Date(data.settings.fuelPriceUpdatedAt).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}.`}
           </p>
 
           <Button onClick={saveVehicle} className="w-full">
@@ -387,14 +403,15 @@ function SettingsPage() {
 
         <FoldCard title="אזור מסוכן" icon={AlertTriangleIcon} tone="danger" hint="מחיקת כל הנתונים">
           <p className="text-xs text-muted-foreground">
-            מחיקה של כל ההכנסות וההוצאות. הגדרות ופרטי רכב יישמרו.
+            מחיקה של כל ההכנסות, ההוצאות והנסיעות. הגדרות ופרטי רכב יישמרו.
           </p>
           <Button variant="destructive" onClick={resetAll} className="w-full">
             <Trash2 className="h-4 w-4 ml-1" />
             מחק את כל הנתונים
           </Button>
           <div className="text-xs text-muted-foreground text-center pt-2">
-            {data.incomes.length} הכנסות · {data.expenses.length} הוצאות
+            {data.incomes.length} הכנסות · {data.expenses.length} הוצאות · {data.trips.length}{" "}
+            נסיעות
           </div>
         </FoldCard>
       </div>
@@ -482,10 +499,10 @@ function navigateToAuth() {
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1.5">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
+    <Label className="block space-y-1.5 font-normal">
+      <span className="block text-xs text-muted-foreground font-medium">{label}</span>
       {children}
-    </div>
+    </Label>
   );
 }
 
@@ -494,15 +511,16 @@ function BackupCard() {
   const { data, update } = useAppData();
   const inputId = "restore-file";
 
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `driver-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success("קובץ גיבוי נוצר");
+  const exportJson = async () => {
+    // exportFile also works in the installed app, where a plain download does nothing.
+    const result = await exportFile(
+      new File([JSON.stringify(data)], `driver-backup-${todayISO()}.json`, {
+        type: "application/json",
+      }),
+    );
+    if (result === "failed")
+      toast.error("הגיבוי לא נשמר: צריך את הגרסה החדשה של האפליקציה, או לייצא מהדפדפן.");
+    else if (result === "downloaded") toast.success("קובץ גיבוי נוצר");
   };
 
   const importJson = async (file: File) => {
@@ -545,7 +563,7 @@ function BackupCard() {
         ונסיעות) ולא מוחק או משנה רשומות קיימות.
       </p>
       <div className="grid grid-cols-2 gap-3">
-        <Button variant="outline" onClick={exportJson}>
+        <Button variant="outline" onClick={() => void exportJson()}>
           <Download className="h-4 w-4 ml-1" />
           ייצוא גיבוי
         </Button>

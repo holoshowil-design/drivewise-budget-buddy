@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { normalizeMeta, stampChanges, type SyncMeta } from "./sync-meta";
 import type { StopSeconds } from "./trip-stops";
@@ -144,16 +144,39 @@ const defaultData: AppData = {
  */
 let parsedCache: { raw: string; data: AppData } | null = null;
 
+/**
+ * The newest data when the phone refused to store it (storage full). Everything reads it
+ * from here, so the record stays on screen, goes to the cloud, and is written with the
+ * next save that works. Without it the next read would bring back the older copy.
+ */
+let unsaved: AppData | null = null;
+const CORRUPT_KEY = "driver-app-v1-unreadable";
+
+/**
+ * What the screen shows, kept in memory between changes. `save` is the only writer of the
+ * stored blob and it updates this copy before telling the screen; a write from another tab
+ * drops it. Null means: read the stored data on the next look (parsed once, see `load`).
+ */
+let snapshot: AppData | null = null;
+
 export function load(): AppData {
   if (typeof window === "undefined") return defaultData;
+  if (unsaved) return unsaved;
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(KEY);
+    raw = localStorage.getItem(KEY);
     if (!raw) return defaultData;
     if (parsedCache?.raw === raw) return parsedCache.data;
     const data = parse(raw);
     parsedCache = { raw, data };
     return data;
   } catch {
+    // Unreadable data: put it aside before the next save writes over it.
+    try {
+      if (raw && !localStorage.getItem(CORRUPT_KEY)) localStorage.setItem(CORRUPT_KEY, raw);
+    } catch {
+      /* no room for a copy */
+    }
     return defaultData;
   }
 }
@@ -183,6 +206,17 @@ function keepPreSyncCopy() {
   if (raw && !raw.includes('"meta"')) localStorage.setItem(PRE_SYNC_BACKUP_KEY, raw);
 }
 
+/** Stores the data; when the phone is full, the old pre-sync copy makes room for it. */
+function writeLocal(raw: string) {
+  try {
+    localStorage.setItem(KEY, raw);
+  } catch (e) {
+    if (!localStorage.getItem(PRE_SYNC_BACKUP_KEY)) throw e;
+    localStorage.removeItem(PRE_SYNC_BACKUP_KEY);
+    localStorage.setItem(KEY, raw);
+  }
+}
+
 /**
  * Writes the data locally and notifies listeners. `fromCloud` skips the cloud
  * push for data that just came from a sync.
@@ -191,9 +225,11 @@ export function save(data: AppData, opts: { fromCloud?: boolean } = {}) {
   if (typeof window === "undefined") return;
   try {
     keepPreSyncCopy();
-    localStorage.setItem(KEY, JSON.stringify(data));
+    writeLocal(JSON.stringify(data));
+    unsaved = null;
     storageWarned = false;
   } catch {
+    unsaved = data;
     if (!storageWarned) {
       storageWarned = true;
       toast.error("השמירה במכשיר נכשלה (האחסון מלא?). הנתונים יישמרו בענן אם אתה מחובר.", {
@@ -201,31 +237,50 @@ export function save(data: AppData, opts: { fromCloud?: boolean } = {}) {
       });
     }
   }
+  // A local change is shown as is, even if writing it to the phone failed (storage full).
+  // Data from the cloud is read back through `load`, which fills in missing defaults.
+  snapshot = opts.fromCloud ? null : data;
   window.dispatchEvent(new Event("driver-data-changed"));
   if (!opts.fromCloud) window.dispatchEvent(new CustomEvent("driver-data-local-change"));
 }
 
-export function useAppData() {
-  const [data, setData] = useState<AppData>(defaultData);
-  const [ready, setReady] = useState(false);
+const readSnapshot = () => (snapshot ??= load());
+const serverSnapshot = () => defaultData;
 
-  useEffect(() => {
-    setData(load());
-    setReady(true);
-    const handler = () => setData(load());
-    window.addEventListener("driver-data-changed", handler);
-    window.addEventListener("storage", handler);
-    return () => {
-      window.removeEventListener("driver-data-changed", handler);
-      window.removeEventListener("storage", handler);
-    };
-  }, []);
+function subscribe(onChange: () => void) {
+  // Another tab wrote: drop the copy and read the stored data again.
+  const fromOtherTab = () => {
+    snapshot = null;
+    onChange();
+  };
+  window.addEventListener("driver-data-changed", onChange);
+  window.addEventListener("storage", fromOtherTab);
+  return () => {
+    window.removeEventListener("driver-data-changed", onChange);
+    window.removeEventListener("storage", fromOtherTab);
+  };
+}
+
+const noSubscribe = () => () => {};
+
+/**
+ * The app data for a screen part. While the page hydrates it is the empty default, as on the
+ * server (no localStorage there), and `ready` is false. A part mounted after that (a tab
+ * switch) gets the stored data in its very first render, instead of drawing an empty page
+ * first and the real one a frame later.
+ */
+export function useAppData() {
+  const data = useSyncExternalStore(subscribe, readSnapshot, serverSnapshot);
+  const ready = useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
 
   const update = useCallback((updater: (d: AppData) => AppData) => {
     const prev = load();
     const next = stampChanges(prev, updater(prev));
     save(next);
-    setData(next);
   }, []);
 
   const addIncome = useCallback(
@@ -364,10 +419,17 @@ export function useAppData() {
 
   const updateIncome = useCallback(
     (id: string, patch: Partial<Omit<Income, "id">>) => {
-      update((d) => ({
-        ...d,
-        incomes: d.incomes.map((x) => (x.id === id ? { ...x, ...patch } : x)),
-      }));
+      update((d) => {
+        const date = patch.date;
+        const tripId = d.incomes.find((x) => x.id === id)?.tripId;
+        return {
+          ...d,
+          incomes: d.incomes.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+          // The trip moves with its income, or its fuel would stay on the old day.
+          trips:
+            date && tripId ? d.trips.map((t) => (t.id === tripId ? { ...t, date } : t)) : d.trips,
+        };
+      });
     },
     [update],
   );
