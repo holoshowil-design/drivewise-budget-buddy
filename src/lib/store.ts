@@ -244,6 +244,16 @@ export function save(data: AppData, opts: { fromCloud?: boolean } = {}) {
   if (!opts.fromCloud) window.dispatchEvent(new CustomEvent("driver-data-local-change"));
 }
 
+/** Fresh data for an account that has none on this phone yet. */
+export const emptyData = (): AppData => normalizeMeta(defaultData);
+
+/** Clears this phone's copy. Only for an account switch, after it was put aside. */
+export function discardLocal() {
+  localStorage.removeItem(KEY);
+  unsaved = null;
+  snapshot = null;
+}
+
 const readSnapshot = () => (snapshot ??= load());
 const serverSnapshot = () => defaultData;
 
